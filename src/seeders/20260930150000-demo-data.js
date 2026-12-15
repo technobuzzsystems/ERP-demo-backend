@@ -104,16 +104,24 @@ async function seedUsers(models, transaction) {
       throw new Error(`Role ${user.role_code} is missing. Run the RBAC permission seeder first.`);
     }
 
-    created[user.username] = await models.User.create({
-      user_code: user.username,
-      full_name: user.full_name,
-      username: user.username,
-      email: `${user.username}@demo.lasererp.com`,
-      password_hash: passwordHashes[user.username],
-      role: role.name,
-      role_id: role.id,
-      status: 'Active',
-    }, { transaction });
+    const existingUser = await models.User.findOne({
+      where: { username: user.username },
+      transaction,
+    });
+    if (existingUser) {
+      created[user.username] = existingUser;
+    } else {
+      created[user.username] = await models.User.create({
+        user_code: user.username,
+        full_name: user.full_name,
+        username: user.username,
+        email: `${user.username}@demo.lasererp.com`,
+        password_hash: passwordHashes[user.username],
+        role: role.name,
+        role_id: role.id,
+        status: 'Active',
+      }, { transaction });
+    }
   }
 
   return {
