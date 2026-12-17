@@ -1,4 +1,4 @@
-const { JobCard, JobCardProcess, JobCardAttachment, Customer, Drawing, ProductionReport, User, Role, Permission, Invoice, MaterialMaster, JobCardStopLog, JobCardStageLog, QCInspection, SheetStockLedger, CustomerSheetStockLedger, JobCardReworkOrder } = require('../models');
+const { JobCard, JobCardProcess, JobCardAttachment, Customer, Drawing, ProductionReport, User, Role, Permission, Invoice, MaterialMaster, MaterialSubCategory, JobCardSubCategory, JobCardStopLog, JobCardStageLog, QCInspection, SheetStockLedger, CustomerSheetStockLedger, JobCardReworkOrder } = require('../models');
 const { Op } = require('sequelize');
 const { sequelize } = require('../config/database');
 const {
@@ -570,10 +570,19 @@ async function getCostBreakdown(jobCardId, reqUser, overrides = {}) {
   };
 }
 
+const SUB_CATEGORY_INCLUDE = {
+  model: MaterialSubCategory,
+  as: 'subCategories',
+  attributes: ['id', 'name'],
+  through: { attributes: [] },
+  required: false,
+};
+
 function detailIncludes() {
   return [
     { model: Customer, as: 'customer', attributes: CUSTOMER_ATTRIBUTES },
     { model: Drawing, as: 'drawing', attributes: DRAWING_ATTRIBUTES },
+    SUB_CATEGORY_INCLUDE,
     { model: JobCardProcess, as: 'processes', attributes: PROCESS_ATTRIBUTES },
     {
       model: JobCardAttachment,
@@ -590,6 +599,7 @@ function listIncludes() {
   return [
     { model: Customer, as: 'customer', attributes: CUSTOMER_ATTRIBUTES },
     { model: Drawing, as: 'drawing', attributes: DRAWING_ATTRIBUTES },
+    SUB_CATEGORY_INCLUDE,
     ...assignmentIncludes(),
   ];
 }
@@ -1062,6 +1072,125 @@ function todayDateOnly() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function readRequestedSubCategories(data) {
+  if (Array.isArray(data.sub_category_ids)) {
+    const ids = [];
+    for (const raw of data.sub_category_ids) {
+      const id = Number(raw);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new BadRequestError('sub_category_ids must contain valid positive integers');
+      }
+      if (!ids.includes(id)) ids.push(id);
+    }
+    return { provided: true, ids, names: [] };
+  }
+
+  const hasId = data.sub_material_id !== undefined && data.sub_material_id !== null && data.sub_material_id !== '';
+  if (hasId) {
+    const id = parseInt(data.sub_material_id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new BadRequestError('sub_material_id must be a valid positive integer');
+    }
+    return { provided: true, ids: [id], names: [] };
+  }
+
+  if (Object.prototype.hasOwnProperty.call(data, 'sub_material_name')) {
+    const name = data.sub_material_name ? String(data.sub_material_name).trim() : '';
+    return { provided: true, ids: [], names: name ? [name] : [] };
+  }
+
+  return { provided: false, ids: [], names: [] };
+}
+
+async function getAttachedSubCategories(jobCardId, transaction = null) {
+  if (!jobCardId) return [];
+  const rows = await JobCardSubCategory.findAll({
+    where: { job_card_id: jobCardId },
+    include: [{ model: MaterialSubCategory, as: 'subCategory', attributes: ['id', 'name', 'material_id', 'is_active'] }],
+    order: [['id', 'ASC']],
+    transaction,
+  });
+  return rows.map((row) => row.subCategory).filter(Boolean);
+}
+
+async function resolveSubCategorySelection(materialName, data, existingJobCard = null) {
+  const requested = readRequestedSubCategories(data);
+
+  if (!requested.provided) {
+    const materialChanged = existingJobCard
+      && String(existingJobCard.material_name || '').trim().toLowerCase()
+        !== String(materialName || '').trim().toLowerCase();
+    return materialChanged ? { provided: true, subs: [] } : { provided: false, subs: [] };
+  }
+
+  if (!requested.ids.length && !requested.names.length) {
+    return { provided: true, subs: [] };
+  }
+
+  const attached = existingJobCard ? await getAttachedSubCategories(existingJobCard.id) : [];
+  const attachedIds = new Set(attached.map((sub) => sub.id));
+  if (existingJobCard?.sub_material_id) {
+    attachedIds.add(Number(existingJobCard.sub_material_id));
+  }
+
+  const material = await MaterialMaster.findOne({
+    where: { material_name: { [Op.iLike]: String(materialName || '').trim() } },
+  });
+
+  if (!material) {
+    const legacyName = String(existingJobCard?.sub_material_name || '').trim().toLowerCase();
+    if (existingJobCard && requested.names.length === 1 && requested.names[0].toLowerCase() === legacyName) {
+      return { provided: false, subs: [] };
+    }
+    throw new BadRequestError('Sub-categories can only be used with materials from Material Master');
+  }
+
+  const subs = [];
+
+  if (requested.ids.length) {
+    const found = await MaterialSubCategory.findAll({ where: { id: { [Op.in]: requested.ids } } });
+    const byId = new Map(found.map((sub) => [sub.id, sub]));
+    for (const id of requested.ids) {
+      const sub = byId.get(id);
+      if (!sub || sub.material_id !== material.id) {
+        throw new BadRequestError('Selected sub-category does not belong to the selected material');
+      }
+      if (sub.is_active === false && !attachedIds.has(sub.id)) {
+        throw new BadRequestError(`Sub-category "${sub.name}" is inactive`);
+      }
+      subs.push(sub);
+    }
+  }
+
+  for (const name of requested.names) {
+    const sub = await MaterialSubCategory.findOne({
+      where: { material_id: material.id, name: { [Op.iLike]: name } },
+    });
+    if (!sub) {
+      const legacyName = String(existingJobCard?.sub_material_name || '').trim().toLowerCase();
+      if (existingJobCard && name.toLowerCase() === legacyName) {
+        return { provided: false, subs: [] };
+      }
+      throw new BadRequestError(`Sub-category "${name}" is not configured for ${material.material_name}`);
+    }
+    if (sub.is_active === false && !attachedIds.has(sub.id)) {
+      throw new BadRequestError(`Sub-category "${sub.name}" is inactive`);
+    }
+    if (!subs.some((s) => s.id === sub.id)) subs.push(sub);
+  }
+
+  return { provided: true, subs };
+}
+
+async function syncJobCardSubCategories(jobCardId, subs, transaction) {
+  await JobCardSubCategory.destroy({ where: { job_card_id: jobCardId }, transaction });
+  if (!subs.length) return;
+  await JobCardSubCategory.bulkCreate(
+    subs.map((sub) => ({ job_card_id: jobCardId, sub_category_id: sub.id })),
+    { transaction }
+  );
+}
+
 async function buildJobCardFields(data, reqUser, { existingJobCard = null } = {}) {
   const canViewAll = await userCanViewAllJobCards(reqUser);
   const bendingRequired = Boolean(data.bending_required);
@@ -1076,6 +1205,18 @@ async function buildJobCardFields(data, reqUser, { existingJobCard = null } = {}
     bendingOperatorUser = await resolveOperatorUser(data.bending_operator_id, 'bending');
   }
 
+  const materialName = data.material_name ? String(data.material_name).trim() : (existingJobCard?.material_name || 'TBD');
+  const subSelection = await resolveSubCategorySelection(materialName, data, existingJobCard);
+  const subMaterialFields = subSelection.provided
+    ? {
+        sub_material_id: subSelection.subs[0]?.id || null,
+        sub_material_name: subSelection.subs[0]?.name || null,
+      }
+    : {
+        sub_material_id: existingJobCard?.sub_material_id || null,
+        sub_material_name: existingJobCard?.sub_material_name || null,
+      };
+
   const fields = {
     customer_id: parseInt(data.customer_id, 10),
     drawing_id: data.drawing_id !== undefined && data.drawing_id !== null && data.drawing_id !== ''
@@ -1084,7 +1225,9 @@ async function buildJobCardFields(data, reqUser, { existingJobCard = null } = {}
     programmer_name: data.programmer_name?.trim() || reqUser?.full_name || reqUser?.username || null,
     auto_card_drawing: Boolean(data.auto_card_drawing),
     with_material: Boolean(data.with_material),
-    material_name: data.material_name ? String(data.material_name).trim() : (existingJobCard?.material_name || 'TBD'),
+    material_name: materialName,
+    sub_material_id: subMaterialFields.sub_material_id,
+    sub_material_name: subMaterialFields.sub_material_name,
     thickness_mm: data.thickness_mm !== undefined && data.thickness_mm !== null && data.thickness_mm !== ''
       ? Number(data.thickness_mm)
       : (existingJobCard?.thickness_mm ?? 0),
@@ -1161,6 +1304,7 @@ async function buildJobCardFields(data, reqUser, { existingJobCard = null } = {}
     }
   }
 
+  Object.defineProperty(fields, '__subCategories', { value: subSelection, enumerable: false });
   return fields;
 }
 
@@ -1678,6 +1822,9 @@ async function create(data, reqUser) {
     }, { transaction });
 
     await syncProcessRequirements(jobCard.id, data, transaction);
+    if (fields.__subCategories?.provided) {
+      await syncJobCardSubCategories(jobCard.id, fields.__subCategories.subs, transaction);
+    }
 
     await transaction.commit();
 
@@ -1747,6 +1894,9 @@ async function update(id, data, reqUser) {
 
     await jobCard.update(fields, { transaction });
     await syncProcessRequirements(jobCardId, data, transaction);
+    if (fields.__subCategories?.provided) {
+      await syncJobCardSubCategories(jobCardId, fields.__subCategories.subs, transaction);
+    }
     await transaction.commit();
 
     const result = await JobCard.findByPk(jobCardId, {

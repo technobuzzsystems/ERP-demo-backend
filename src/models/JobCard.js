@@ -38,6 +38,14 @@ const JobCard = sequelize.define('JobCard', {
     type: DataTypes.STRING,
     allowNull: false,
   },
+  sub_material_name: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+  },
+  sub_material_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+  },
   thickness_mm: {
     type: DataTypes.DECIMAL(6, 2),
     allowNull: false,

@@ -31,6 +31,8 @@ const adminNotificationRoutes = require('./routes/adminNotification.routes');
 const searchRoutes = require('./routes/search.routes');
 const chatRoutes = require('./routes/chat.routes');
 const quotationRoutes = require('./routes/quotation.routes');
+const appSettingRoutes = require('./routes/appSetting.routes');
+const independentChallanRoutes = require('./routes/independentChallan.routes');
 const { swaggerUi, swaggerSpec } = require('./config/swagger');
 const cookieParser = require('cookie-parser');
 const securityMiddleware = require('./middleware/security.middleware');
@@ -104,6 +106,8 @@ app.use('/api', qcInspectionRoutes);
 app.use('/api/admin-notifications', adminNotificationRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/quotations', quotationRoutes);
+app.use('/api/settings', appSettingRoutes);
+app.use('/api/delivery-challans', independentChallanRoutes);
 
 // Root endpoint
 app.get('/', (req, res) => {

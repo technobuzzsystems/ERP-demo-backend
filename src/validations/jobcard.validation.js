@@ -14,6 +14,20 @@ function validateJobCardCreate(data) {
     errors.push('material_name is required');
   }
 
+  if (data.sub_material_id !== undefined && data.sub_material_id !== null && data.sub_material_id !== '') {
+    if (!isValidPositiveInteger(data.sub_material_id)) {
+      errors.push('sub_material_id must be a valid positive integer');
+    }
+  }
+
+  if (data.sub_category_ids !== undefined && data.sub_category_ids !== null) {
+    if (!Array.isArray(data.sub_category_ids)) {
+      errors.push('sub_category_ids must be an array');
+    } else if (!data.sub_category_ids.every((id) => isValidPositiveInteger(id))) {
+      errors.push('sub_category_ids must contain valid positive integers');
+    }
+  }
+
   if (data.thickness_mm === undefined || data.thickness_mm === null || data.thickness_mm === ''
     || Number.isNaN(Number(data.thickness_mm))) {
     errors.push('thickness_mm is required and must be a number');

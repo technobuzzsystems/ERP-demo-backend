@@ -207,6 +207,12 @@ const SYSTEM_PERMISSIONS = [
     permission_code: 'email.settings.manage',
     description: 'Configure email reminder and branding settings',
   },
+  {
+    module: 'Delivery Challan',
+    name: 'Create Independent Challan',
+    permission_code: 'challan.independent.manage',
+    description: 'Create, view, and print independent delivery challans without a job card',
+  },
 ];
 
 const PO_MANAGER_PERMISSION_CODES = [

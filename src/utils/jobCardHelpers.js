@@ -9,6 +9,8 @@ const JOB_CARD_LIST_ATTRIBUTES = [
   'customer_id',
   'drawing_id',
   'material_name',
+  'sub_material_name',
+  'sub_material_id',
   'thickness_mm',
   'gas_type',
   'machine_no',
@@ -213,15 +215,39 @@ function formatDispatchStatusLabel(jobCard) {
   return 'N/A';
 }
 
+function resolveJobCardSubCategories(plain) {
+  if (Array.isArray(plain.subCategories) && plain.subCategories.length) {
+    return plain.subCategories
+      .filter((sub) => sub && (sub.id != null || sub.name))
+      .map((sub) => ({ id: sub.id, name: sub.name }));
+  }
+  if (plain.sub_material_id || plain.sub_material_name) {
+    return [{
+      id: plain.sub_material_id || null,
+      name: plain.sub_material_name || '',
+    }].filter((sub) => sub.id || sub.name);
+  }
+  return [];
+}
+
 function formatJobCardListItem(jobCard) {
   const plain = jobCard.get ? jobCard.get({ plain: true }) : jobCard;
   const processes = plain.processes || [];
+  const subCategories = resolveJobCardSubCategories(plain);
+  const subCategoryIds = subCategories.map((sub) => sub.id).filter((id) => id != null);
+  const subMaterialDisplay = subCategories.length
+    ? subCategories.map((sub) => sub.name).filter(Boolean).join(', ')
+    : (plain.sub_material_name || null);
   return {
     id: plain.id,
     job_number: plain.job_number,
     customer_id: plain.customer_id,
     drawing_id: plain.drawing_id,
     material_name: plain.material_name,
+    sub_material_name: subMaterialDisplay || null,
+    sub_material_id: subCategoryIds[0] || plain.sub_material_id || null,
+    sub_categories: subCategories,
+    sub_category_ids: subCategoryIds,
     thickness_mm: plain.thickness_mm,
     gas_type: plain.gas_type,
     machine_no: plain.machine_no,

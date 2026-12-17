@@ -41,6 +41,11 @@ const JobCardStageLog = require('./JobCardStageLog');
 const JobCardReworkOrder = require('./JobCardReworkOrder');
 const Quotation = require('./Quotation');
 const QuotationItem = require('./QuotationItem');
+const AppSetting = require('./AppSetting');
+const MaterialSubCategory = require('./MaterialSubCategory');
+const JobCardSubCategory = require('./JobCardSubCategory');
+const CustomerMaterialRate = require('./CustomerMaterialRate');
+const LoginOtp = require('./LoginOtp');
 
 Customer.hasMany(Quotation, { foreignKey: 'customer_id', as: 'quotations' });
 Quotation.belongsTo(Customer, { foreignKey: 'customer_id', as: 'customer' });
@@ -148,6 +153,8 @@ JobCard.belongsTo(Invoice, { foreignKey: 'tax_invoice_id', as: 'taxInvoice' });
 JobCard.belongsTo(Invoice, { foreignKey: 'delivery_challan_invoice_id', as: 'deliveryChallanInvoice' });
 Customer.hasMany(Invoice, { foreignKey: 'customer_id', as: 'invoices' });
 Invoice.belongsTo(Customer, { foreignKey: 'customer_id', as: 'customer' });
+VendorMaster.hasMany(Invoice, { foreignKey: 'vendor_id', as: 'invoices' });
+Invoice.belongsTo(VendorMaster, { foreignKey: 'vendor_id', as: 'vendor' });
 User.hasMany(Invoice, { foreignKey: 'created_by', as: 'createdInvoices' });
 Invoice.belongsTo(User, { foreignKey: 'created_by', as: 'createdByUser' });
 
@@ -298,7 +305,44 @@ module.exports = {
   JobCardReworkOrder,
   Quotation,
   QuotationItem,
+  AppSetting,
+  MaterialSubCategory,
+  JobCardSubCategory,
+  CustomerMaterialRate,
+  LoginOtp,
 };
+
+User.hasMany(LoginOtp, { foreignKey: 'user_id', as: 'loginOtps' });
+LoginOtp.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+Customer.hasMany(CustomerMaterialRate, { foreignKey: 'customer_id', as: 'material_rates', onDelete: 'CASCADE' });
+CustomerMaterialRate.belongsTo(Customer, { foreignKey: 'customer_id', as: 'customer' });
+MaterialMaster.hasMany(CustomerMaterialRate, { foreignKey: 'material_id', as: 'customer_material_rates' });
+CustomerMaterialRate.belongsTo(MaterialMaster, { foreignKey: 'material_id', as: 'material' });
+MaterialSubCategory.hasMany(CustomerMaterialRate, { foreignKey: 'sub_category_id', as: 'customer_material_rates' });
+CustomerMaterialRate.belongsTo(MaterialSubCategory, { foreignKey: 'sub_category_id', as: 'sub_category' });
+
+MaterialMaster.hasMany(MaterialSubCategory, { foreignKey: 'material_id', as: 'sub_categories', onDelete: 'CASCADE' });
+MaterialSubCategory.belongsTo(MaterialMaster, { foreignKey: 'material_id', as: 'material' });
+JobCard.belongsTo(MaterialSubCategory, { foreignKey: 'sub_material_id', as: 'subMaterial' });
+MaterialSubCategory.hasMany(JobCard, { foreignKey: 'sub_material_id', as: 'jobCards' });
+
+JobCard.belongsToMany(MaterialSubCategory, {
+  through: JobCardSubCategory,
+  foreignKey: 'job_card_id',
+  otherKey: 'sub_category_id',
+  as: 'subCategories'
+});
+MaterialSubCategory.belongsToMany(JobCard, {
+  through: JobCardSubCategory,
+  foreignKey: 'sub_category_id',
+  otherKey: 'job_card_id',
+  as: 'multipleJobCards'
+});
+JobCard.hasMany(JobCardSubCategory, { foreignKey: 'job_card_id', as: 'jobCardSubCategories' });
+JobCardSubCategory.belongsTo(JobCard, { foreignKey: 'job_card_id' });
+MaterialSubCategory.hasMany(JobCardSubCategory, { foreignKey: 'sub_category_id' });
+JobCardSubCategory.belongsTo(MaterialSubCategory, { foreignKey: 'sub_category_id', as: 'subCategory' });
 
 // MaterialMaster associations
 MaterialMaster.hasMany(SheetStock, { foreignKey: 'material_id', as: 'sheetStocks', onDelete: 'RESTRICT' });

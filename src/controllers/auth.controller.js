@@ -14,6 +14,7 @@ const {
 } = require('../utils/authTokens');
 const userService = require('../services/user.service');
 const authorizationService = require('../services/authorization.service');
+const otpAuthService = require('../services/otpAuth.service');
 require('../config/loadEnv');
 
 const roleInclude = {
@@ -98,6 +99,30 @@ exports.login = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+};
+
+exports.sendOtp = async (req, res) => {
+  try {
+    const result = await otpAuthService.sendOtp(req.body?.mobile);
+    res.json(result);
+  } catch (error) {
+    const status = error.statusCode || 500;
+    res.status(status).json({
+      error: error.publicMessage || 'Unable to send OTP. Try again later.',
+    });
+  }
+};
+
+exports.verifyOtp = async (req, res) => {
+  try {
+    const result = await otpAuthService.verifyOtp(req.body?.mobile, req.body?.otp, req, res);
+    res.json(result);
+  } catch (error) {
+    const status = error.statusCode || 401;
+    res.status(status).json({
+      error: error.publicMessage || 'Invalid or expired OTP',
+    });
   }
 };
 

@@ -13,7 +13,11 @@ const Invoice = sequelize.define('Invoice', {
   },
   customer_id: {
     type: DataTypes.INTEGER,
-    allowNull: false,
+    allowNull: true,
+  },
+  vendor_id: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
   },
   invoice_number: {
     type: DataTypes.STRING,
@@ -96,6 +100,15 @@ const Invoice = sequelize.define('Invoice', {
     type: DataTypes.ENUM('Unpaid', 'Partially Paid', 'Paid'),
     allowNull: false,
     defaultValue: 'Unpaid',
+  },
+  challan_source: {
+    type: DataTypes.STRING(30),
+    allowNull: false,
+    defaultValue: 'job_card',
+  },
+  challan_details: {
+    type: DataTypes.JSONB,
+    allowNull: true,
   },
 }, {
   tableName: 'invoices',
