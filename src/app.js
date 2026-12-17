@@ -30,6 +30,7 @@ const emailRoutes = require('./routes/email.routes');
 const adminNotificationRoutes = require('./routes/adminNotification.routes');
 const searchRoutes = require('./routes/search.routes');
 const chatRoutes = require('./routes/chat.routes');
+const quotationRoutes = require('./routes/quotation.routes');
 const { swaggerUi, swaggerSpec } = require('./config/swagger');
 const cookieParser = require('cookie-parser');
 const securityMiddleware = require('./middleware/security.middleware');
@@ -102,6 +103,7 @@ app.use('/api/search', searchRoutes);
 app.use('/api', qcInspectionRoutes);
 app.use('/api/admin-notifications', adminNotificationRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/quotations', quotationRoutes);
 
 // Root endpoint
 app.get('/', (req, res) => {

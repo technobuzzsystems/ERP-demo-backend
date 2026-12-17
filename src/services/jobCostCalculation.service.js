@@ -215,15 +215,26 @@ function resolveChargeInputDimensions(jobCard, productionReport, overrides = {})
   return fromCutting;
 }
 
+const MAX_PLAUSIBLE_THICKNESS_MM = 50;
+
 function parseReportThickness(thickness, fallbackThicknessMm) {
   if (thickness != null && thickness !== '') {
     const parsed = parseThicknessMm(thickness);
-    if (!parsed.error) {
+    if (!parsed.error && parsed.thickness_mm > 0 && parsed.thickness_mm <= MAX_PLAUSIBLE_THICKNESS_MM) {
       return parsed.thickness_mm;
     }
   }
 
   return positiveNumber(fallbackThicknessMm);
+}
+
+/** Prefer a valid PDF thickness; otherwise use the job card. Ignore OCR junk like 20000mm. */
+function resolveCostThicknessMm(jobCardThicknessMm, reportThickness) {
+  const fromReport = parseReportThickness(reportThickness, null);
+  if (fromReport > 0 && fromReport <= MAX_PLAUSIBLE_THICKNESS_MM) {
+    return fromReport;
+  }
+  return positiveNumber(jobCardThicknessMm);
 }
 
 function customerRatesConfigured(customer) {
@@ -239,5 +250,6 @@ module.exports = {
   resolveReportCuttingDimensions,
   resolveChargeInputDimensions,
   parseReportThickness,
+  resolveCostThicknessMm,
   customerRatesConfigured,
 };

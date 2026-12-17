@@ -39,6 +39,19 @@ const AdminNotification = require('./AdminNotification');
 const JobCardStopLog = require('./JobCardStopLog');
 const JobCardStageLog = require('./JobCardStageLog');
 const JobCardReworkOrder = require('./JobCardReworkOrder');
+const Quotation = require('./Quotation');
+const QuotationItem = require('./QuotationItem');
+
+Customer.hasMany(Quotation, { foreignKey: 'customer_id', as: 'quotations' });
+Quotation.belongsTo(Customer, { foreignKey: 'customer_id', as: 'customer' });
+Inquiry.hasMany(Quotation, { foreignKey: 'inquiry_id', as: 'quotations' });
+Quotation.belongsTo(Inquiry, { foreignKey: 'inquiry_id', as: 'inquiry' });
+JobCard.hasMany(Quotation, { foreignKey: 'job_card_id', as: 'quotations' });
+Quotation.belongsTo(JobCard, { foreignKey: 'job_card_id', as: 'jobCard' });
+Quotation.hasMany(QuotationItem, { foreignKey: 'quotation_id', as: 'items', onDelete: 'CASCADE' });
+QuotationItem.belongsTo(Quotation, { foreignKey: 'quotation_id', as: 'quotation' });
+User.hasMany(Quotation, { foreignKey: 'created_by', as: 'createdQuotations' });
+Quotation.belongsTo(User, { foreignKey: 'created_by', as: 'createdByUser' });
 
 // Customer <-> Inquiry
 Customer.hasMany(Inquiry, { foreignKey: 'customer_id', as: 'inquiries' });
@@ -283,6 +296,8 @@ module.exports = {
   JobCardStopLog,
   JobCardStageLog,
   JobCardReworkOrder,
+  Quotation,
+  QuotationItem,
 };
 
 // MaterialMaster associations
